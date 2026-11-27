@@ -1,0 +1,45 @@
+import json
+from playwright.sync_api import sync_playwright
+logs=[]
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'])
+    ctx = b.new_context(viewport={'width':900,'height':560})
+    h = ctx.new_page(); c = ctx.new_page()
+    for n,pg in (('H',h),('C',c)):
+        pg.on('console', lambda m,n=n: logs.append(f'{n}[{m.type}] {m.text}') if 'GL Driver' not in m.text and '404' not in m.text else None)
+        pg.on('pageerror', lambda e,n=n: logs.append(f'{n}[pageerror] {e}'))
+    h.goto('http://localhost:8766/?lokaltest'); c.goto('http://localhost:8766/?lokaltest')
+    h.wait_for_timeout(6000)
+    h.evaluate('window.__test=1'); c.evaluate('window.__test=1')
+    h.fill('#name','Jayson'); h.evaluate("document.getElementById('bHost').click()"); h.wait_for_timeout(800)
+    code = h.evaluate('__fa.net.code'); print('code',code)
+    c.fill('#name','Kolege'); c.fill('#code',code); c.evaluate("document.getElementById('bJoin').click()"); c.wait_for_timeout(2500)
+    print('players', h.evaluate('__fa.net.players.length'), c.evaluate('__fa.net.players.length'))
+    # client stellt sich neben Host, Host hebt ihn hoch
+    h.evaluate('__fa.me.place(0,2.5,8); __fa.setCam(0,0.35,7)')
+    c.evaluate('__fa.me.place(0,2.5,6.9); __fa.me.yaw=0')
+    h.wait_for_timeout(800)
+    h.evaluate('__fa.me.yaw=Math.PI'); h.wait_for_timeout(100); print('remotes', h.evaluate('JSON.stringify([...__fa.remotes.values()].map(r=>[r.p.x,r.p.y,r.p.z,r.kind,r.heldBy,!!r.inVeh]))'), h.evaluate('[__fa.me.p.x,__fa.me.p.y,__fa.me.p.z]'))
+    print('grab', h.evaluate('__fa.grab(); JSON.stringify(__fa.me.held)'))
+    h.wait_for_timeout(800)
+    print('client heldBy', c.evaluate('__fa.me.heldBy'))
+    h.screenshot(path='/tmp/mp_h1.png')
+    h.evaluate('__fa.setCam(0,0.1,7); __fa.throwHeld()')
+    h.wait_for_timeout(500)
+    print('client after throw', c.evaluate('[__fa.me.heldBy, __fa.me.fly, __fa.me.v.y]'))
+    h.wait_for_timeout(5000)
+    print('cstate', c.evaluate('[__fa.me.down,__fa.me.fly,__fa.me.grounded,__fa.me.p.x,__fa.me.p.y,__fa.me.p.z,__fa.me.heldBy,!!__fa.me.inVeh, __fa.playing]'))
+    # client nimmt Kiste, wirft
+    c.evaluate('__fa.me.place(13,2.6,5.5); __fa.me.yaw=-1.2'); c.wait_for_timeout(600)
+    print('cstate2', c.evaluate('[__fa.me.down,__fa.me.fly,__fa.me.busy,__fa.me.p.x,__fa.me.p.y,__fa.me.p.z]')); print('cgrab', c.evaluate('__fa.grab(); JSON.stringify(__fa.me.held)')); c.wait_for_timeout(600)
+    print('host body held', h.evaluate('JSON.stringify(__fa.bodies.filter(b=>b.held).map(b=>[b.id,b.held]))'))
+    c.evaluate('__fa.throwHeld()'); c.wait_for_timeout(900)
+    # client fährt auto
+    c.evaluate('__fa.me.place(6,3,27)'); c.wait_for_timeout(400); c.evaluate('__fa.use()'); c.wait_for_timeout(800)
+    print('client inVeh', c.evaluate('__fa.me.inVeh && [__fa.me.inVeh.id, __fa.me.inVeh.driver]'))
+    c.evaluate('__fa.keys.KeyW=true'); c.wait_for_timeout(2000); c.evaluate('__fa.keys.KeyW=false')
+    print('veh on client', c.evaluate('__fa.me.inVeh && [__fa.me.inVeh.p.x,__fa.me.inVeh.p.z, __fa.me.inVeh.driver]'), 'on host', h.evaluate('(v=>[v.p.x,v.p.z,v.driver])(__fa.vehicles[0])'))
+    h.evaluate('__fa.me.place(6,3,36); __fa.setCam(3.3,0.4,8)'); h.wait_for_timeout(1200)
+    h.screenshot(path='/tmp/mp_h2.png'); c.screenshot(path='/tmp/mp_c2.png')
+    b.close()
+print('\n'.join(logs[-25:]))
